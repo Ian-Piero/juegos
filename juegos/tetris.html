@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Tetris - Juego Simple (Corregido y Centrado)</title>
+<style>
+  :root{
+    --bg:#071226; --card:#0f1724; --accent:#00d1b2; --muted:rgba(255,255,255,0.08); --text:#e6eef6; --glass: rgba(255,255,255,0.03);
+    --cell-size:28px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;font-family:Inter, system-ui, Arial, sans-serif;background:linear-gradient(180deg,#061727,#071226);color:var(--text)}
+  body{display:flex;align-items:center;justify-content:center;padding:24px}
+  .wrap{display:flex;gap:24px;align-items:center;justify-content:center;max-width:1200px;width:100%;margin:0 auto}
+  .board-card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:18px;border-radius:14px;box-shadow:0 12px 50px rgba(2,8,23,0.6);display:flex;flex-direction:column;align-items:center}
+  #gameCanvas{background:linear-gradient(180deg,#031122,#061226);display:block;border-radius:8px;border:1px solid rgba(255,255,255,0.03);box-shadow:inset 0 2px 8px rgba(0,0,0,0.6)}
+  .sidebar{width:300px;display:flex;flex-direction:column;gap:14px}
+  .panel{background:var(--card);padding:12px;border-radius:10px;border:1px solid var(--muted)}
+  h1{font-size:18px;margin:0}
+  .topbar{display:flex;align-items:center;justify-content:space-between;width:100%;gap:12px}
+  .controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  button{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--text);padding:8px 12px;border-radius:10px;cursor:pointer;font-weight:600;backdrop-filter: blur(4px)}
+  .primary{background:linear-gradient(90deg,var(--accent),#2ef0c7);color:#012;box-shadow:0 6px 18px rgba(0,209,178,0.08);border:none}
+  .small{padding:6px 8px;font-size:13px}
+  .score{font-size:20px;font-weight:800;color:var(--accent)}
+  .preview{display:grid;grid-template-columns:repeat(4,calc(var(--cell-size)));gap:6px;padding:8px;background:linear-gradient(180deg,rgba(255,255,255,0.01),rgba(255,255,255,0.02));border-radius:8px}
+  .cell{width:calc(var(--cell-size));height:calc(var(--cell-size));background:transparent;border-radius:4px}
+  .label{font-size:12px;color:rgba(255,255,255,0.8);opacity:0.95}
+  .muted{font-size:13px;color:rgba(255,255,255,0.65)}
+  .audio-row{display:flex;align-items:center;gap:8px}
+  .slider{width:120px}
+  footer{font-size:12px;color:rgba(255,255,255,0.6)}
+  .ghost{opacity:0.22}
+  #errorBox{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:rgba(255,80,80,0.92);color:#fff;padding:8px 12px;border-radius:8px;display:none;z-index:9999;font-weight:700}
+  @media (max-width:980px){.wrap{flex-direction:column;align-items:center}.sidebar{width:100%}}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="board-card" style="width:calc(var(--cell-size) * 10 + 40px)">
+      <div class="topbar" style="width:100%;margin-bottom:12px">
+        <div>
+          <h1>Tetris — Corregido</h1>
+          <div class="muted">Controles: ← → mover · ↑ rotar · ↓ soft drop · Space hard drop · C hold · P pausar</div>
+        </div>
+        <div style="text-align:right">
+          <div class="muted">Puntuación</div>
+          <div class="score" id="score">0</div>
+        </div>
+      </div>
+
+      <canvas id="gameCanvas" width="280" height="560" aria-label="Tablero de Tetris"></canvas>
+
+      <div class="controls" style="justify-content:center;margin-top:12px">
+        <button id="startBtn" class="primary">Iniciar</button>
+        <button id="pauseBtn" class="small">Pausa</button>
+        <button id="resetBtn" class="small">Reiniciar</button>
+        <button id="soundToggle" class="small">♪ Música</button>
+      </div>
+
+      <div style="width:100%;display:flex;justify-content:space-between;align-items:center;margin-top:10px">
+        <div class="muted">Nivel <span id="level">1</span></div>
+        <div class="muted">Lineas <span id="lines">0</span></div>
+      </div>
+
+    </div>
+
+    <div class="sidebar">
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div>
+            <div class="label">Siguiente</div>
+            <div id="nextPreview" class="preview" aria-hidden="true"></div>
+          </div>
+          <div style="text-align:right">
+            <div class="label">Hold</div>
+            <div id="holdPreview" class="preview" aria-hidden="true" style="margin-top:6px"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="label">Audio</div>
+        <div class="audio-row" style="margin-top:8px">
+          <input id="musicVol" class="slider" type="range" min="0" max="1" step="0.01" value="0.6" aria-label="Volumen música" />
+          <input id="sfxVol" class="slider" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volumen sfx" />
+        </div>
+        <div class="muted" style="margin-top:6px">Volumen música · Volumen SFX</div>
+      </div>
+
+      <div class="panel">
+        <div class="label">Velocidad</div>
+        <input id="speedRange" type="range" min="0" max="8" step="1" value="0" style="width:100%;margin-top:8px" aria-label="Velocidad" />
+        <div class="muted" style="margin-top:6px">Ajusta la dificultad manualmente</div>
+      </div>
+
+      <div class="panel">
+        <div class="label">Instrucciones rápidas</div>
+        <ul style="margin:6px 0 0 16px;padding:0;font-size:13px;line-height:1.5;color:rgba(255,255,255,0.8)">
+          <li>Mover: ← →</li>
+          <li>Rotar: ↑</li>
+          <li>Soft drop: ↓ · Hard drop: Space</li>
+          <li>Hold: C (intercambia pieza)</li>
+          <li>Pausa: P</li>
+        </ul>
+      </div>
+
+      <div class="panel" style="text-align:center">
+        <footer>Guarda como <code>index.html</code>. Música generada por WebAudio; se activa al Iniciar.</footer>
+      </div>
+    </div>
+  </div>
+
+  <div id="errorBox" role="alert" aria-live="assertive"></div>
+
+<script>
+/* Tetris corregido y centrado
+   - Wrap inicializado en DOMContentLoaded
+   - Errores atrapados y mostrados en pantalla
+   - Música rebajada y controlada (ya no hum)
+*/
+(function(){
+  'use strict';
+
+  // DOM references
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const COLS = 10, ROWS = 20;
+  let CELL = Math.floor(canvas.width / COLS);
+
+  // UI
+  const scoreEl = document.getElementById('score');
+  const levelEl = document.getElementById('level');
+  const linesEl = document.getElementById('lines');
+  const nextPreview = document.getElementById('nextPreview');
+  const holdPreview = document.getElementById('holdPreview');
+  const startBtn = document.getElementById('startBtn');
+  const pauseBtn = document.getElementById('pauseBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const soundToggle = document.getElementById('soundToggle');
+  const musicVol = document.getElementById('musicVol');
+  const sfxVol = document.getElementById('sfxVol');
+  const speedRange = document.getElementById('speedRange');
+  const errorBox = document.getElementById('errorBox');
+
+  // Audio
+  let audioCtx = null, musicGain = null, sfxGain = null;
+  let musicOscA = null, musicOscB = null, musicTimer = null, musicPlaying = false;
+
+  function showError(msg){ console.error(msg); if (errorBox){ errorBox.textContent = String(msg); errorBox.style.display = 'block'; setTimeout(()=>{ errorBox.style.display='none'; }, 6000); } }
+
+  function initAudio(){ if (audioCtx) return; try{ audioCtx = new (window.AudioContext||window.webkitAudioContext)(); musicGain = audioCtx.createGain(); sfxGain = audioCtx.createGain(); musicGain.gain.value = parseFloat(musicVol.value) || 0.6; sfxGain.gain.value = parseFloat(sfxVol.value) || 0.8; musicGain.connect(audioCtx.destination); sfxGain.connect(audioCtx.destination); }catch(e){ audioCtx=null; showError('WebAudio no soportado en este navegador.'); } }
+  function unlockAudio(){ if (!audioCtx) initAudio(); if (!audioCtx) return; if (audioCtx.state === 'suspended') audioCtx.resume().catch(()=>{}); }
+
+  musicVol.addEventListener('input', ()=>{ if (musicGain) musicGain.gain.value = parseFloat(musicVol.value); });
+  sfxVol.addEventListener('input', ()=>{ if (sfxGain) sfxGain.gain.value = parseFloat(sfxVol.value); });
+
+  // gentle music
+  function startMusic(){ try{
+    if (!audioCtx || musicPlaying) return; musicPlaying = true; const now = audioCtx.currentTime;
+    const lp = audioCtx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value = 1200;
+    musicOscA = audioCtx.createOscillator(); musicOscA.type='sine'; musicOscA.frequency.value = 110; const gA = audioCtx.createGain(); gA.gain.setValueAtTime(0.0, now); gA.gain.linearRampToValueAtTime(0.04, now+0.6); musicOscA.connect(gA); gA.connect(lp);
+    musicOscB = audioCtx.createOscillator(); musicOscB.type='triangle'; musicOscB.frequency.value = 110 * 1.01; const gB = audioCtx.createGain(); gB.gain.setValueAtTime(0.0, now); gB.gain.linearRampToValueAtTime(0.02, now+0.8); musicOscB.connect(gB); gB.connect(lp);
+    lp.connect(musicGain);
+    musicOscA.start(now); musicOscB.start(now);
+    let step = 0; const arp=[440,550,660,830]; musicTimer = setInterval(()=>{
+      if (!audioCtx) return; const t = audioCtx.currentTime; const o = audioCtx.createOscillator(); const g = audioCtx.createGain(); o.type='sine'; o.frequency.value = arp[step%arp.length]; g.gain.setValueAtTime(0.001,t); g.gain.exponentialRampToValueAtTime(0.12,t+0.02); g.gain.exponentialRampToValueAtTime(0.001,t+0.28); o.connect(g); g.connect(musicGain); o.start(t); o.stop(t+0.32); step++; }, 700);
+  }catch(e){ showError(e); }}
+  function stopMusic(){ try{ if (!musicPlaying) return; musicPlaying=false; if (musicOscA){ try{ musicOscA.stop(); }catch(e){} musicOscA.disconnect(); musicOscA=null; } if (musicOscB){ try{ musicOscB.stop(); }catch(e){} musicOscB.disconnect(); musicOscB=null; } if (musicTimer){ clearInterval(musicTimer); musicTimer=null; } }catch(e){ showError(e); }}
+
+  function playSFX(freq=800,dur=0.08,vol=0.2){ if (!audioCtx || !sfxGain) return; const o = audioCtx.createOscillator(); const g = audioCtx.createGain(); o.type='square'; o.frequency.value = freq; g.gain.setValueAtTime(vol, audioCtx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur); o.connect(g); g.connect(sfxGain); o.start(); o.stop(audioCtx.currentTime + dur); }
+  function playClear(){ if (!audioCtx || !sfxGain) return; const now = audioCtx.currentTime; const freqs=[880,660,520]; freqs.forEach((f,i)=>{ const o=audioCtx.createOscillator(); const g=audioCtx.createGain(); o.type='triangle'; o.frequency.value=f; g.gain.setValueAtTime(0.0001, now + i*0.03); g.gain.exponentialRampToValueAtTime(0.22, now + i*0.03 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, now + i*0.03 + 0.22); o.connect(g); g.connect(sfxGain); o.start(now + i*0.03); o.stop(now + i*0.03 + 0.25); }); }
+
+  // Colors & shapes
+  const COLORS = { I: '#00f0f0', J: '#0000f0', L: '#f0a000', O: '#f0f000', S: '#00f000', T: '#a000f0', Z: '#f00000' };
+  const SHAPES = { I: [[[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],[[0,0,1,0],[0,0,1,0],[0,0,1,0],[0,0,1,0]]],
+    J: [[[1,0,0],[1,1,1],[0,0,0]],[[0,1,1],[0,1,0],[0,1,0]],[[0,0,0],[1,1,1],[0,0,1]],[[0,1,0],[0,1,0],[1,1,0]]],
+    L: [[[0,0,1],[1,1,1],[0,0,0]],[[0,1,0],[0,1,0],[0,1,1]],[[0,0,0],[1,1,1],[1,0,0]],[[1,1,0],[0,1,0],[0,1,0]]],
+    O: [[[1,1],[1,1]]],
+    S: [[[0,1,1],[1,1,0],[0,0,0]],[[0,1,0],[0,1,1],[0,0,1]]],
+    T: [[[0,1,0],[1,1,1],[0,0,0]],[[0,1,0],[0,1,1],[0,1,0]],[[0,0,0],[1,1,1],[0,1,0]],[[0,1,0],[1,1,0],[0,1,0]]],
+    Z: [[[1,1,0],[0,1,1],[0,0,0]],[[0,0,1],[0,1,1],[0,1,0]]] };
+
+  function* bagGenerator(){ const pieces = Object.keys(SHAPES); while(true){ const bag = [...pieces]; for (let i=bag.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [bag[i],bag[j]]=[bag[j],bag[i]]; } for (const p of bag) yield p; } }
+  const BAG = bagGenerator();
+
+  // Game state
+  let grid = createMatrix(COLS, ROWS);
+  let current = null, nextQueue = [], holdPiece = null, holdUsed = false;
+  let score = 0, level = 1, linesCleared = 0;
+  let dropInterval = 1000, lastDrop = 0, running = false, paused = false;
+  let ghostY = null;
+
+  function createMatrix(w,h){ const m=[]; for(let y=0;y<h;y++){ m[y]=new Array(w).fill(0); } return m; }
+  function getShape(type, rot){ const arr = SHAPES[type]; return arr[rot % arr.length]; }
+  function getMatrixHeight(type, rot=0){ return getShape(type,rot).length; }
+
+  function refillQueue(){ while(nextQueue.length < 6) nextQueue.push(BAG.next().value); updatePreviews(); }
+  function spawnPiece(){ if (nextQueue.length < 1) refillQueue(); const type = nextQueue.shift(); current = { type, rot: 0, x: Math.floor(COLS/2) - 1, y: -getMatrixHeight(type) + 1 }; holdUsed = false; if (collide(current)) { running = false; showError('Game Over — puntuación: ' + score); } updatePreviews(); calculateGhost(); }
+
+  function collide(piece){ const shape = getShape(piece.type, piece.rot); for(let y=0;y<shape.length;y++){ for(let x=0;x<shape[y].length;x++){ if (shape[y][x]){ const gx = piece.x + x; const gy = piece.y + y; if (gx < 0 || gx >= COLS || gy >= ROWS) return true; if (gy >= 0 && grid[gy][gx]) return true; } } } return false; }
+
+  function lockPiece(){ const shape = getShape(current.type,current.rot); for(let y=0;y<shape.length;y++){ for(let x=0;x<shape[y].length;x++){ if (shape[y][x]){ const gx = current.x + x; const gy = current.y + y; if (gy >= 0 && gy < ROWS && gx >= 0 && gx < COLS) grid[gy][gx] = current.type; } } } clearLines(); spawnPiece(); playSFX(700,0.06,0.12); }
+
+  function clearLines(){ let cleared = 0; for(let y = ROWS - 1; y >= 0; y--){ if (grid[y].every(c=>c)){ grid.splice(y,1); grid.unshift(new Array(COLS).fill(0)); cleared++; y++; } } if (cleared > 0){ linesCleared += cleared; score += (cleared === 1 ? 100 : cleared === 2 ? 300 : cleared === 3 ? 500 : 800) * level; playClear(); if (linesCleared >= level * 10) { level++; } dropInterval = Math.max(100, 1000 - (level - 1) * 80 - parseInt(speedRange.value) * 60); updateUI(); } }
+
+  function move(dx){ current.x += dx; if (collide(current)) current.x -= dx; calculateGhost(); }
+  function rotate(dir){ const prev = current.rot; current.rot = (current.rot + dir + 100) % 100; const rotCount = SHAPES[current.type].length; current.rot = current.rot % rotCount; const kicks = [0,-1,1,-2,2]; for (const k of kicks){ current.x += k; if (!collide(current)) { calculateGhost(); return true; } current.x -= k; } current.rot = prev; return false; }
+  function softDrop(){ current.y++; if (collide(current)){ current.y--; lockPiece(); } calculateGhost(); }
+  function hardDrop(){ while(true){ current.y++; if (collide(current)){ current.y--; lockPiece(); break; } } score += 2 * level; updateUI(); playSFX(1200,0.04,0.1); }
+
+  function hold(){ if (holdUsed) return; if (!holdPiece){ holdPiece = current.type; spawnPiece(); } else { const tmp = holdPiece; holdPiece = current.type; current = { type: tmp, rot: 0, x: Math.floor(COLS/2) - 1, y: -getMatrixHeight(tmp) + 1 }; if (collide(current)) { running = false; showError('Game Over'); } } holdUsed = true; updatePreviews(); calculateGhost(); }
+
+  function calculateGhost(){ if (!current) return; let y = current.y; while(true){ y++; const test = { type: current.type, rot: current.rot, x: current.x, y }; if (collide(test)){ ghostY = y - 1; break; } } }
+
+  // Input
+  const keys = {};
+  window.addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; handleKey(e.key); });
+  window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+  function handleKey(k){ if (k === 'p') { togglePause(); return; } if (!running) return; if (k === 'arrowleft' || k === 'a') move(-1); if (k === 'arrowright' || k === 'd') move(1); if (k === 'arrowup' || k === 'w') { rotate(1); playSFX(900,0.04,0.08); } if (k === 'arrowdown' || k === 's') softDrop(); if (k === ' ') { hardDrop(); } if (k === 'c') hold(); }
+
+  // Drawing
+  function draw(){ ctx.clearRect(0,0,canvas.width,canvas.height); ctx.fillStyle='#031226'; ctx.fillRect(0,0,canvas.width,canvas.height);
+    for(let y=0;y<ROWS;y++){ for(let x=0;x<COLS;x++){ const t = grid[y][x]; if (t){ drawCell(x,y,COLORS[t],false); } else { ctx.strokeStyle='rgba(255,255,255,0.02)'; ctx.strokeRect(x*CELL,y*CELL,CELL,CELL); } } }
+    if (current && ghostY != null){ const shape = getShape(current.type,current.rot); for(let y=0;y<shape.length;y++){ for(let x=0;x<shape[y].length;x++){ if (shape[y][x]){ const gx = current.x + x; const gy = ghostY + y; if (gy >= 0) drawCell(gx,gy,COLORS[current.type],true); } } } }
+    if (current){ const shape = getShape(current.type,current.rot); for(let y=0;y<shape.length;y++){ for(let x=0;x<shape[y].length;x++){ if (shape[y][x]){ drawCell(current.x+x,current.y+y,COLORS[current.type],false); } } } }
+  }
+  function drawCell(gx,gy,color,ghost=false){ const x = gx * CELL; const y = gy * CELL; if (gy < -1) return; ctx.globalAlpha = ghost ? 0.22 : 1; ctx.fillStyle = color; roundRect(ctx,x+1,y+1,CELL-2,CELL-2,6,true,true); ctx.globalAlpha = 1; }
+  function roundRect(ctx,x,y,w,h,r,fill,stroke){ if (typeof r === 'number') r = {tl:r,tr:r,br:r,bl:r}; ctx.beginPath(); ctx.moveTo(x+r.tl,y); ctx.lineTo(x+w-r.tr,y); ctx.quadraticCurveTo(x+w,y,x+w,y+r.tr); ctx.lineTo(x+w,y+h-r.br); ctx.quadraticCurveTo(x+w,y+h,x+w-r.br,y+h); ctx.lineTo(x+r.bl,y+h); ctx.quadraticCurveTo(x,y+h,x,y+h-r.bl); ctx.lineTo(x,y+r.tl); ctx.quadraticCurveTo(x,y,x+r.tl,y); ctx.closePath(); if (fill){ ctx.fill(); } if (stroke){ ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.lineWidth = 1; ctx.stroke(); } }
+
+  function renderPreview(container, pieceType){ container.innerHTML = ''; for(let y=0;y<4;y++){ for(let x=0;x<4;x++){ const div = document.createElement('div'); div.className = 'cell'; if (pieceType){ const shape = getShape(pieceType,0); const h = shape.length; for(let yy=0;yy<h;yy++){ for(let xx=0;xx<shape[yy].length;xx++){ if (shape[yy][xx] && xx === x && yy === y){ div.style.background = COLORS[pieceType]; } } } } container.appendChild(div); } } }
+  function updatePreviews(){ renderPreview(nextPreview, nextQueue[0]); renderPreview(holdPreview, holdPiece); }
+
+  function updateUI(){ scoreEl.textContent = score; levelEl.textContent = level; linesEl.textContent = linesCleared; }
+
+  // Game loop
+  let lastTime = 0;
+  function loop(time){ if (!running) return; const delta = time - lastTime; lastTime = time; if (!paused){ lastDrop += delta; if ((keys['arrowdown']||keys['s']) && lastDrop > 50){ lastDrop = 0; current.y++; if (collide(current)){ current.y--; lockPiece(); } calculateGhost(); }
+    if (lastDrop > dropInterval){ lastDrop = 0; current.y++; if (collide(current)){ current.y--; lockPiece(); } calculateGhost(); } }
+    draw(); requestAnimationFrame(loop); }
+
+  // Controls
+  startBtn.addEventListener('click', ()=>{ try{ unlockAudio(); initAudio(); if (!running) startGame(); }catch(e){ showError(e); } });
+  pauseBtn.addEventListener('click', ()=> togglePause());
+  resetBtn.addEventListener('click', ()=> resetGame());
+  soundToggle.addEventListener('click', ()=>{ try{ unlockAudio(); initAudio(); if (!musicPlaying){ startMusic(); soundToggle.classList.add('primary'); } else { stopMusic(); soundToggle.classList.remove('primary'); } }catch(e){ showError(e); } });
+
+  function startGame(){ try{ if (!audioCtx) initAudio(); running = true; paused = false; grid = createMatrix(COLS, ROWS); nextQueue = []; refillQueue(); spawnPiece(); score = 0; level = 1; linesCleared = 0; dropInterval = Math.max(100, 1000 - (level - 1) * 80 - parseInt(speedRange.value) * 60); updateUI(); lastTime = performance.now(); requestAnimationFrame(loop); }catch(e){ showError(e); } }
+  function togglePause(){ if (!running) return; paused = !paused; pauseBtn.textContent = paused? 'Continuar' : 'Pausa'; }
+  function resetGame(){ running = false; paused = false; grid = createMatrix(COLS, ROWS); current = null; nextQueue = []; holdPiece = null; holdUsed = false; score = 0; level = 1; linesCleared = 0; updateUI(); draw(); stopMusic(); soundToggle.classList.remove('primary'); }
+
+  function resize(){ CELL = Math.floor(canvas.width / COLS); draw(); }
+  window.addEventListener('resize', resize);
+
+  // initialize safely
+  try{
+    resize(); updateUI(); refillQueue(); draw();
+  }catch(e){ showError(e); }
+
+})();
+</script>
+</body>
+</html>

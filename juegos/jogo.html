@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Neon Run — Retro 80s Arcade (Ajustado)</title>
+<style>
+  /* Retro 80s neon arcade style */
+  :root{
+    --bg:#05040a; --neon1:#00ffd5; --neon2:#ff00d4; --neon3:#ffb84d; --panel:rgba(255,255,255,0.04);
+    --glass: rgba(255,255,255,0.03);
+  }
+  html,body{height:100%;margin:0;font-family: 'Press Start 2P', monospace, system-ui;background:linear-gradient(180deg,#02020a,#05040a);color:#fff}
+  @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+  .container{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+  .game-wrap{width:980px;max-width:98vw;display:grid;grid-template-columns:640px 300px;gap:20px;align-items:start}
+  .screen{background:linear-gradient(180deg,#08121f,#021018);border-radius:12px;padding:14px;box-shadow:0 20px 60px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.03)}
+  canvas{display:block;width:100%;height:auto;border-radius:8px;background:radial-gradient(circle at 20% 10%, rgba(255,255,255,0.02), transparent 20%), linear-gradient(180deg,#001529,#00111c)}
+  .hud{display:flex;flex-direction:column;gap:12px}
+  .panel{background:linear-gradient(180deg,rgba(255,255,255,0.02),rgba(255,255,255,0.01));padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.03)}
+  .title{font-size:12px;color:var(--neon2);text-shadow:0 0 8px rgba(255,0,212,0.14)}
+  .big{font-size:18px;font-weight:700;color:var(--neon1);text-shadow:0 0 12px rgba(0,255,213,0.08)}
+  .muted{color:rgba(255,255,255,0.7);font-size:12px}
+  .controls{display:flex;gap:8px;flex-wrap:wrap}
+  .btn{font-family:inherit;background:transparent;border:1px solid rgba(255,255,255,0.06);padding:8px;border-radius:6px;color:#fff;cursor:pointer}
+  .btn.primary{background:linear-gradient(90deg,var(--neon1),var(--neon3));color:#001;box-shadow:0 8px 30px rgba(0,255,213,0.06);border:none}
+  .level-bar{height:8px;background:rgba(255,255,255,0.04);border-radius:8px;overflow:hidden}
+  .level-fill{height:100%;background:linear-gradient(90deg,var(--neon2),var(--neon3));width:0%}
+  .footer{font-size:11px;color:rgba(255,255,255,0.6);text-align:center;margin-top:10px}
+  @media(max-width:900px){ .game-wrap{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+  <div class="container">
+    <div class="game-wrap">
+      <div class="screen">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+          <div>
+            <div class="title">NEON RUN</div>
+            <div class="muted">Un endless runner retro — Niveles, enemigos y power-ups</div>
+          </div>
+          <div style="text-align:right">
+            <div class="muted">Puntaje</div>
+            <div class="big" id="score">0</div>
+          </div>
+        </div>
+
+        <canvas id="game" width="640" height="360" aria-label="Pantalla del juego"></canvas>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-top:10px">
+          <div class="controls">
+            <button id="startBtn" class="btn primary">Iniciar</button>
+            <button id="pauseBtn" class="btn">Pausa</button>
+            <button id="restartBtn" class="btn">Reiniciar</button>
+          </div>
+          <div style="width:220px">
+            <div class="muted">Nivel <span id="level">1</span></div>
+            <div class="level-bar" aria-hidden="true"><div id="levelFill" class="level-fill"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud">
+        <div class="panel">
+          <div class="muted">Controles</div>
+          <div style="margin-top:8px">Teclado: ←/→ moverse · ↑ saltar · ↓ deslizar · Espacio atacar</div>
+        </div>
+
+        <div class="panel">
+          <div class="muted">Power-ups</div>
+          <ul style="margin:8px 0 0 16px;color:rgba(255,255,255,0.8)">
+            <li><strong>Neon Shield</strong>: invulnerable 3s</li>
+            <li><strong>Turbo</strong>: velocidad aumentada 4s</li>
+            <li><strong>Score Boost</strong>: x2 puntos 6s</li>
+          </ul>
+        </div>
+
+        <div class="panel">
+          <div class="muted">Audio</div>
+          <div style="margin-top:8px;display:flex;align-items:center;gap:8px">
+            <button id="musicBtn" class="btn">♪ Música</button>
+            <label class="muted" style="margin-left:6px">Vol</label>
+            <input id="musicVol" type="range" min="0" max="1" step="0.01" value="0.45" aria-label="Volumen música">
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="muted">Información</div>
+          <div style="margin-top:8px;color:rgba(255,255,255,0.85)">Diseño retro 80s: paleta neon, tipografía pixelada y SFX sintetizados.</div>
+        </div>
+
+        <div class="panel footer">Hecho para tu instancia AWS • Guarda como <code>index.html</code></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* Neon Run — Retro 80s endless runner (ajustado)
+   - Velocidades y spawn corregidos para sensación arcade
+   - PLAYER_SPEED en px/s, enemigos en vx px/s
+   - Turbo ahora afecta movimiento y spawns
+   - Música suave y SFX, desbloqueo de audio en Iniciar
+*/
+
+(() => {
+  'use strict';
+
+  // Canvas setup
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+
+  // UI refs
+  const scoreEl = document.getElementById('score');
+  const levelEl = document.getElementById('level');
+  const levelFill = document.getElementById('levelFill');
+  const startBtn = document.getElementById('startBtn');
+  const pauseBtn = document.getElementById('pauseBtn');
+  const restartBtn = document.getElementById('restartBtn');
+  const musicBtn = document.getElementById('musicBtn');
+  const musicVol = document.getElementById('musicVol');
+
+  // Game state (AJUSTES)
+  let running = false, paused = false;
+  let score = 0, level = 1, levelProgress = 0; // 0..1
+  let speed = 3.5;            // base factor (influences enemy/powerup vx)
+  let spawnTimer = 0;
+  let spawnInterval = 1200;   // ms (ajustado más frecuente)
+  let lastTime = 0;
+
+  // Player constants and state
+  const PLAYER_SPEED = 340; // px/s (movimiento más responsivo)
+  const player = {
+    x: 80, y: H - 60, w: 28, h: 44, vy:0, onGround:true,
+    state: 'run', dir:1,
+    shield:0, turbo:0, scoreMult:1,
+  };
+
+  // Entities
+  const enemies = [];
+  const projectiles = [];
+  const powerups = [];
+
+  // Controls
+  const keys = {};
+  window.addEventListener('keydown', e => keys[e.code] = true);
+  window.addEventListener('keyup', e => keys[e.code] = false);
+
+  // Audio setup
+  let audioCtx = null, masterGain = null, musicGain=null, sfxGain=null;
+  let musicOsc1=null, musicOsc2=null, musicTimer=null, musicPlaying=false;
+
+  function initAudio(){ 
+    if (audioCtx) return;
+    try{
+      audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+      masterGain = audioCtx.createGain();
+      musicGain = audioCtx.createGain();
+      sfxGain = audioCtx.createGain();
+      masterGain.gain.value = 0.9;
+      musicGain.gain.value = parseFloat(musicVol.value);
+      sfxGain.gain.value = 0.9;
+      masterGain.connect(audioCtx.destination);
+      musicGain.connect(masterGain);
+      sfxGain.connect(masterGain);
+    }catch(e){
+      console.warn('Audio no disponible',e);
+      audioCtx=null;
+    }
+  }
+  function unlockAudio(){ if (!audioCtx) initAudio(); if (audioCtx && audioCtx.state==='suspended') audioCtx.resume().catch(()=>{}); }
+
+  // SFX helper
+  function playSFX(freq=800, dur=0.06, gain=0.18, type='sine'){ 
+    if (!audioCtx || !sfxGain) return;
+    const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(gain, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    o.connect(g); g.connect(sfxGain);
+    o.start(); o.stop(audioCtx.currentTime + dur);
+  }
+
+  // Gentle music: low-volume pads + slow arpeggio
+  function startMusic(){ 
+    if (!audioCtx || musicPlaying) return;
+    musicPlaying = true;
+    const now = audioCtx.currentTime;
+    const lp = audioCtx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value = 1200;
+
+    musicOsc1 = audioCtx.createOscillator(); musicOsc1.type='sine'; musicOsc1.frequency.value = 110;
+    const g1 = audioCtx.createGain(); g1.gain.setValueAtTime(0.0, now); g1.gain.linearRampToValueAtTime(0.04, now + 0.6);
+    musicOsc1.connect(g1); g1.connect(lp);
+
+    musicOsc2 = audioCtx.createOscillator(); musicOsc2.type='triangle'; musicOsc2.frequency.value = 55;
+    const g2 = audioCtx.createGain(); g2.gain.setValueAtTime(0.0, now); g2.gain.linearRampToValueAtTime(0.02, now + 0.8);
+    musicOsc2.connect(g2); g2.connect(lp);
+
+    lp.connect(musicGain);
+    musicOsc1.start(now); musicOsc2.start(now);
+
+    let step = 0; const arp = [360, 300, 420, 330];
+    musicTimer = setInterval(()=>{
+      if (!audioCtx) return;
+      const t = audioCtx.currentTime;
+      const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
+      o.type='sine'; o.frequency.value = arp[step % arp.length];
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.exponentialRampToValueAtTime(0.10, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+      o.connect(g); g.connect(musicGain);
+      o.start(t); o.stop(t + 0.32);
+      step++;
+    }, 460); // ritmo más pegado
+  }
+  function stopMusic(){ 
+    if (!musicPlaying) return; musicPlaying = false;
+    try{
+      if (musicOsc1){ musicOsc1.stop(); musicOsc1.disconnect(); musicOsc1=null; }
+      if (musicOsc2){ musicOsc2.stop(); musicOsc2.disconnect(); musicOsc2=null; }
+      if (musicTimer){ clearInterval(musicTimer); musicTimer=null; }
+    }catch(e){console.warn(e);}
+  }
+
+  musicVol.addEventListener('input', ()=>{ if (musicGain) musicGain.gain.value = parseFloat(musicVol.value); });
+
+  // Helpers: random and rectangle collision
+  function rand(a,b){ return Math.floor(a + Math.random()*(b-a)); }
+  function rectIntersect(a,b){ return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y; }
+
+  // Spawn functions (vx in px/s)
+  function spawnEnemy(){
+    const type = Math.random() < 0.25 ? 'flying' : 'runner';
+    const x = W + 60;
+    const y = (type === 'flying') ? rand(H - 220, H - 140) : H - 52;
+    const speedFactor = 1 + level * 0.18 + Math.random() * 0.5;
+    const basePxPerSec = 120; // convertir factor->px/s
+    enemies.push({
+      type, x, y, w:32, h:32,
+      vx: - (speed * speedFactor * basePxPerSec),
+      hp: type === 'flying' ? 1 : 2
+    });
+  }
+
+  function spawnPowerup(){
+    const kinds = ['shield','turbo','score'];
+    const k = kinds[Math.floor(Math.random()*kinds.length)];
+    const x = W + 40;
+    const y = rand(H - 160, H - 80);
+    const puBase = 100;
+    powerups.push({ kind: k, x, y, w:22, h:22, vx: -(speed * 0.9 * puBase) });
+  }
+
+  // Apply powerup effects
+  function applyPowerup(kind){
+    if (kind === 'shield'){
+      player.shield = 3000; // ms
+      setTimeout(()=>{ player.shield = 0; }, 3000);
+    } else if (kind === 'turbo'){
+      player.turbo = 4000;
+      // increase speed and slightly increase spawn speed temporarily
+      speed *= 1.6;
+      setTimeout(()=>{ speed = Math.max(1.0, speed / 1.6); }, 4000);
+    } else if (kind === 'score'){
+      player.scoreMult = 2;
+      setTimeout(()=>{ player.scoreMult = 1; }, 6000);
+    }
+  }
+
+  // Level up
+  function levelUp(){ level++; levelProgress = 0; playSFX(1800,0.12,0.14,'triangle'); }
+
+  // Update function (dt in ms)
+  function update(dt){
+    if (!running || paused) return;
+
+    // Input - PLAYER_SPEED used (px/s)
+    const turboMul = player.turbo > 0 ? 1.6 : 1;
+    if (keys['ArrowLeft']) player.x -= PLAYER_SPEED * dt/1000 * turboMul;
+    if (keys['ArrowRight']) player.x += PLAYER_SPEED * dt/1000 * turboMul;
+
+    if (keys['ArrowUp'] && player.onGround){
+      player.vy = -480; player.onGround = false; playSFX(900,0.08,0.12,'sine');
+    }
+    if (keys['ArrowDown'] && player.onGround){
+      player.state = 'slide'; player.h = 24;
+      setTimeout(()=>{ player.h = 44; player.state='run'; }, 600);
+    }
+    if (keys['Space']){
+      // projectile speed higher for snappy feel
+      projectiles.push({ x: player.x + player.w, y: player.y + 12, vx: 700, w:8, h:8 });
+      playSFX(1200,0.06,0.08,'square');
+      keys['Space'] = false; // avoid continuous spam
+    }
+
+    // Gravity & movement Y
+    player.vy += 1400 * dt / 1000; player.y += player.vy * dt / 1000;
+    if (player.y >= H - 60){ player.y = H - 60; player.vy = 0; player.onGround = true; }
+
+    // Spawning adjustments
+    spawnTimer += dt;
+    if (spawnTimer > spawnInterval){
+      spawnTimer = 0;
+      if (Math.random() < 0.8) spawnEnemy();
+      if (Math.random() < 0.22) spawnPowerup();
+    }
+
+    // Update enemies (vx in px/s)
+    for (let i = enemies.length - 1; i >= 0; i--){
+      const e = enemies[i];
+      e.x += e.vx * dt / 1000;
+      if (e.x + e.w < -40) enemies.splice(i,1);
+    }
+
+    // Update projectiles
+    for (let i = projectiles.length - 1; i >= 0; i--){
+      const p = projectiles[i];
+      p.x += p.vx * dt / 1000;
+      if (p.x > W + 40) projectiles.splice(i,1);
+    }
+
+    // powerups
+    for (let i = powerups.length - 1; i >= 0; i--){
+      const p = powerups[i];
+      p.x += p.vx * dt / 1000;
+      if (p.x + p.w < -40) powerups.splice(i,1);
+    }
+
+    // projectiles vs enemies
+    for (let i = enemies.length - 1; i >= 0; i--){
+      const e = enemies[i];
+      for (let j = projectiles.length - 1; j >= 0; j--){
+        const p = projectiles[j];
+        if (rectIntersect(e,p)){
+          e.hp--; projectiles.splice(j,1); playSFX(1400,0.04,0.06);
+          if (e.hp <= 0){ enemies.splice(i,1); score += 50 * player.scoreMult; playSFX(1000,0.1,0.12,'triangle'); break; }
+        }
+      }
+    }
+
+    // player vs enemies
+    for (let i = enemies.length - 1; i >= 0; i--){
+      const e = enemies[i];
+      if (rectIntersect(e, player)){
+        if (player.shield > 0){
+          enemies.splice(i,1); playSFX(600,0.12,0.08);
+        } else {
+          score = Math.max(0, score - 100);
+          playSFX(220,0.25,0.18,'sawtooth');
+          enemies.splice(i,1);
+        }
+      }
+    }
+
+    // player vs powerups
+    for (let i = powerups.length - 1; i >= 0; i--){
+      const p = powerups[i];
+      if (rectIntersect(p, player)){
+        applyPowerup(p.kind); powerups.splice(i,1); playSFX(2000,0.08,0.12,'sine');
+      }
+    }
+
+    // passive scoring (boosted)
+    score += Math.floor(2 * player.scoreMult); // ~120 pts/s at 60fps
+    levelProgress += dt / 1000 * 0.03 * Math.min(4, level); // faster progress
+    if (levelProgress >= 1){ levelProgress = 0; levelUp(); }
+
+    // timers
+    if (player.shield > 0) player.shield = Math.max(0, player.shield - dt);
+    if (player.turbo > 0) player.turbo = Math.max(0, player.turbo - dt);
+
+    // difficulty scaling (stronger)
+    speed = 3.5 + level * 0.6;
+    spawnInterval = Math.max(500, 1200 - level * 90);
+
+    // clamp player
+    player.x = Math.max(10, Math.min(W - player.w - 10, player.x));
+
+    // UI
+    scoreEl.textContent = score;
+    levelEl.textContent = level;
+    levelFill.style.width = Math.floor(levelProgress * 100) + '%';
+  }
+
+  // Drawing helpers
+  function drawBuildings(){
+    // a simple repeating parallax pattern (deterministic-ish)
+    ctx.save();
+    ctx.translate(- (Date.now() / 80 % 300), 0);
+    for (let i = -1; i < 8; i++){
+      const bx = i * 150;
+      const bh = 60 + (i % 3) * 30;
+      ctx.fillStyle = (i % 2) ? '#061a24' : '#041219';
+      ctx.fillRect(bx, H - 140 - bh, 80, bh);
+      // tiny windows (non random per frame: use seeded style)
+      ctx.fillStyle = 'rgba(255,255,255,0.02)';
+      for (let y = 0; y < bh; y += 16){
+        for (let x = 10; x < 70; x += 18){
+          if ((i + y + x) % 3 === 0) ctx.fillRect(bx + x, H - 140 - bh + y, 8, 8);
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawEnemy(e){
+    ctx.fillStyle = e.type === 'flying' ? '#ff6b6b' : '#ffb84d';
+    roundRectFill(e.x, e.y, e.w, e.h, 4, ctx.fillStyle);
+    ctx.fillStyle = '#001'; ctx.fillRect(e.x + 6, e.y + 8, 6, 6);
+  }
+  function drawPowerup(p){
+    const col = p.kind === 'shield' ? '#00ffd5' : p.kind === 'turbo' ? '#ffb84d' : '#ff6bd4';
+    roundRectFill(p.x, p.y, p.w, p.h, 4, col);
+  }
+  function drawPlayer(){
+    roundRectFill(player.x, player.y, player.w, player.h, 6, '#00ffd5');
+    ctx.fillStyle = '#001'; ctx.fillRect(player.x + 6, player.y + 8, 16, 10);
+  }
+  function roundRectFill(x,y,w,h,r,color){
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Render function
+  function render(){
+    // background
+    ctx.clearRect(0,0,W,H);
+    ctx.fillStyle = '#00161b'; ctx.fillRect(0,0,W,H);
+    for (let y = 0; y < H; y += 6){ ctx.fillStyle = 'rgba(0,0,0,0.03)'; ctx.fillRect(0, y, W, 1); }
+
+    // ground
+    ctx.fillStyle = '#08161a'; ctx.fillRect(0, H - 40, W, 40);
+
+    // parallax buildings
+    drawBuildings();
+
+    // powerups
+    for (const p of powerups) drawPowerup(p);
+
+    // enemies
+    for (const e of enemies) drawEnemy(e);
+
+    // projectiles
+    ctx.fillStyle = '#fffb5c';
+    for (const p of projectiles) ctx.fillRect(p.x, p.y, p.w, p.h);
+
+    // player
+    drawPlayer();
+
+    // shield overlay
+    if (player.shield > 0){
+      ctx.strokeStyle = 'rgba(0,255,213,0.6)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(player.x + player.w/2, player.y + player.h/2, 40, 0, Math.PI*2); ctx.stroke();
+    }
+  }
+
+  // Main loop using requestAnimationFrame
+  let lastFrame = 0;
+  function loop(ts){
+    if (!lastFrame) lastFrame = ts;
+    const dt = ts - lastFrame; lastFrame = ts;
+    update(dt);
+    render();
+    if (running) requestAnimationFrame(loop);
+  }
+
+  // Controls: start/pause/restart
+  startBtn.addEventListener('click', ()=>{
+    unlockAudio(); initAudio();
+    if (!running){
+      running = true; paused = false; lastTime = 0; lastFrame = 0;
+      score = 0; level = 1; levelProgress = 0; spawnTimer = 0;
+      enemies.length = 0; powerups.length = 0; projectiles.length = 0;
+      player.x = 80; player.y = H - 60; player.vy = 0;
+      if (musicBtn.classList.contains('primary')) startMusic();
+      requestAnimationFrame(loop);
+    }
+  });
+
+  pauseBtn.addEventListener('click', ()=>{
+    paused = !paused; pauseBtn.textContent = paused ? 'Continuar' : 'Pausa';
+  });
+
+  restartBtn.addEventListener('click', ()=>{
+    running = false; stopMusic(); musicBtn.classList.remove('primary');
+    setTimeout(()=>{
+      running = true; paused = false; lastFrame = 0; score = 0; level = 1; levelProgress = 0;
+      spawnTimer = 0; enemies.length = 0; powerups.length = 0; projectiles.length = 0;
+      player.x = 80; player.y = H - 60; player.vy = 0;
+      requestAnimationFrame(loop);
+    }, 120);
+  });
+
+  musicBtn.addEventListener('click', ()=>{
+    unlockAudio(); initAudio();
+    if (!musicPlaying) startMusic(); else stopMusic();
+    musicBtn.classList.toggle('primary');
+  });
+
+  // initial render
+  render();
+
+})();
+</script>
+</body>
+</html>
